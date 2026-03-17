@@ -1,0 +1,1911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JSON Visualizer</title>
+<style>
+:root{
+  --font-mono:'SF Mono','Cascadia Code','Fira Code','Menlo','Consolas',monospace;
+  --color-text-primary:#1e1e1e;
+  --color-text-secondary:#555;
+  --color-text-tertiary:#999;
+  --color-text-info:#fff;
+  --color-background-primary:#fff;
+  --color-background-secondary:#f5f5f5;
+  --color-background-info:#0078d4;
+  --color-border-primary:#888;
+  --color-border-secondary:#ccc;
+  --color-border-tertiary:#e8e8e8;
+  --border-radius-lg:8px;
+  --border-radius-md:4px;
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --color-text-primary:#d4d4d4;
+    --color-text-secondary:#aaa;
+    --color-text-tertiary:#777;
+    --color-text-info:#fff;
+    --color-background-primary:#1e1e1e;
+    --color-background-secondary:#2d2d2d;
+    --color-background-info:#264f78;
+    --color-border-primary:#888;
+    --color-border-secondary:#555;
+    --color-border-tertiary:#333;
+  }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font-mono);font-size:13px;color:var(--color-text-primary);background:var(--color-background-primary);height:100vh;overflow:hidden}
+html{height:100%;overflow:hidden;color-scheme:light dark}
+#app{display:flex;flex-direction:column;height:100vh}
+*::-webkit-scrollbar{width:8px;height:8px}
+*::-webkit-scrollbar-track{background:var(--color-background-secondary)}
+*::-webkit-scrollbar-thumb{background:var(--color-border-secondary);border-radius:4px}
+*::-webkit-scrollbar-thumb:hover{background:var(--color-border-primary)}
+#landing-title{margin:34px 16px 2px;text-align:center}
+#landing-title h1{font-size:28px;line-height:1.2;font-weight:700;color:var(--color-text-primary);letter-spacing:.02em}
+#landing-title .subtitle{margin-top:6px;font-size:12px;color:var(--color-text-tertiary)}
+#dropzone{border:1.5px dashed var(--color-border-secondary);border-radius:var(--border-radius-lg);padding:48px;text-align:center;color:var(--color-text-secondary);cursor:pointer;font-size:14px;margin:16px}
+#dropzone:hover,#dropzone.drag{border-color:var(--color-border-primary);color:var(--color-text-primary)}
+#dropzone input{display:none}
+
+#main{display:none;flex:1;flex-direction:column;overflow:hidden}
+.tbtn{font-size:11px;padding:3px 7px;border:0.5px solid var(--color-border-secondary);border-radius:var(--border-radius-md);background:var(--color-background-primary);color:var(--color-text-secondary);cursor:pointer;white-space:nowrap}
+.tbtn:hover{background:var(--color-background-secondary)}
+#searchBtn{display:inline-flex;align-items:center;gap:4px}
+#searchBtn kbd{font-size:9px;padding:1px 4px;border:0.5px solid var(--color-border-secondary);border-radius:3px;background:var(--color-background-secondary);color:var(--color-text-tertiary);font-family:var(--font-mono)}
+
+/* ── Spotlight search overlay ── */
+#spotlight-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:90;justify-content:center;align-items:flex-start;padding-top:min(18vh,100px)}
+#spotlight-overlay.open{display:flex}
+#spotlight{width:min(540px,90vw);background:var(--color-background-primary);border:1px solid var(--color-border-secondary);border-radius:var(--border-radius-lg);box-shadow:0 12px 40px rgba(0,0,0,.25);display:flex;flex-direction:column;max-height:60vh;overflow:hidden}
+#spotlight-input{font-size:14px;font-family:var(--font-mono);padding:12px 14px;border:none;border-bottom:1px solid var(--color-border-tertiary);background:transparent;color:var(--color-text-primary);outline:none}
+#spotlight-results{overflow-y:auto;flex:1}
+#spotlight-hint{font-size:10px;color:var(--color-text-tertiary);padding:6px 14px;border-top:0.5px solid var(--color-border-tertiary);text-align:center}
+.sd-item{display:flex;align-items:center;padding:6px 14px;cursor:pointer;gap:8px;border-bottom:0.5px solid var(--color-border-tertiary);font-size:12px}
+.sd-item:last-child{border-bottom:none}
+.sd-item:hover,.sd-item.sd-active{background:var(--color-background-info);color:var(--color-text-info)}
+.sd-item.sd-active .sd-path,.sd-item:hover .sd-path{color:var(--color-text-info);opacity:.7}
+.sd-item.sd-active .sd-val,.sd-item:hover .sd-val{opacity:.85}
+.sd-key{font-weight:600;flex-shrink:0;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sd-sep{color:var(--color-text-tertiary);flex-shrink:0;font-size:10px}
+.sd-val{font-size:11px;flex-shrink:0;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sd-path{color:var(--color-text-tertiary);font-size:10px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+.sd-empty{padding:12px 14px;text-align:center;color:var(--color-text-tertiary);font-size:11px}
+#breadcrumb-bar{display:flex;align-items:center;padding:4px 10px;border-bottom:0.5px solid var(--color-border-tertiary);flex-shrink:0;background:var(--color-background-secondary);gap:6px;min-height:30px}
+#breadcrumb{font-size:11px;color:var(--color-text-secondary);white-space:nowrap;overflow-x:auto;flex:1;cursor:text}
+#breadcrumb span.crumb{cursor:pointer}
+#breadcrumb span.crumb:hover{color:var(--color-text-primary);text-decoration:underline}
+#breadcrumb .sep{margin:0 3px;color:var(--color-border-primary)}
+#breadcrumb-input{display:none;flex:1;font-size:11px;font-family:var(--font-mono);padding:2px 6px;border:1px solid var(--color-border-primary);border-radius:var(--border-radius-md);background:var(--color-background-primary);color:var(--color-text-primary);outline:none}
+#bar-actions{display:flex;gap:4px;align-items:center;flex-shrink:0}
+
+#columns-wrap{display:flex;flex:1;overflow:hidden}
+#columns{display:flex;flex:1;overflow-x:auto;overflow-y:hidden}
+.col{display:flex;flex-direction:column;flex-shrink:0;width:220px;height:100%;border-right:0.5px solid var(--color-border-tertiary);overflow:hidden}
+.col-body{position:relative;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}
+.col-spacer{position:relative;width:100%}
+.col-viewport{position:absolute;left:0;right:0;top:0}
+.col-item{display:flex;align-items:center;padding:4px 8px;cursor:pointer;border-radius:0;gap:4px;min-height:26px}
+.col-item:hover{background:var(--color-background-secondary)}
+.col-item.selected{background:color-mix(in srgb,var(--color-background-info) 82%, black);color:var(--color-text-info)}
+.col.col-focused .col-item.selected{background:var(--color-background-info);color:var(--color-text-info)}
+.col-item.selected .ci-key{color:var(--color-text-info)}
+.col-item.selected .ci-type{color:var(--color-text-info);opacity:.7}
+.col-item.match{background:rgba(255,210,0,0.12)}
+.ci-arrow{margin-left:auto;font-size:9px;color:var(--color-text-tertiary);flex-shrink:0}
+.col-item.selected .ci-arrow{color:var(--color-text-info);opacity:.7}
+.ci-key{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;color:var(--color-text-primary)}
+.ci-idx{font-size:12px;color:var(--color-text-tertiary);flex-shrink:0;margin-right:4px}
+.ci-type{font-size:10px;flex-shrink:0;color:var(--color-text-tertiary)}
+
+#detail-wrap{display:flex;flex-shrink:0;position:relative}
+#detail-resize{width:5px;cursor:col-resize;background:transparent;flex-shrink:0;position:relative;z-index:2}
+#detail-resize:hover,#detail-resize.dragging{background:var(--color-background-info);opacity:.4}
+#detail{width:400px;flex-shrink:0;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.col-item.kb-focus{outline:none}
+.det-label{font-size:10px;color:var(--color-text-tertiary);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px}
+.det-val{font-size:13px;word-break:break-all;line-height:1.5}
+.det-card{background:var(--color-background-secondary);border-radius:var(--border-radius-md);padding:10px}
+.val-str{color:#0f8a5f}
+.val-num{color:#c47d0e}
+.val-bool{color:#b83a4b}
+.val-null{color:var(--color-text-tertiary)}
+.val-key{color:#7a5af8}
+.col-preview{opacity:.7;border-left:2px solid var(--color-background-info)}
+.col-hidden{display:none}
+.col-item.previewed{background:var(--color-background-secondary);outline:1.5px solid var(--color-background-info);outline-offset:-1.5px}
+.raw-json-preview{max-height:300px;overflow:hidden;margin:0;border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md)}
+.raw-json-preview .cm-editor{max-height:300px;font-size:11px}
+.raw-json-preview .cm-scroller{overflow:auto}
+.path-chip{font-size:11px;background:var(--color-background-secondary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md);padding:4px 7px;word-break:break-all;line-height:1.6;cursor:pointer}
+.path-chip:hover{border-color:var(--color-border-primary)}
+#stats-bar{font-size:10px;color:var(--color-text-tertiary);padding:4px 10px;border-top:0.5px solid var(--color-border-tertiary);flex-shrink:0}
+.col-header{font-size:10px;color:var(--color-text-tertiary);padding:5px 8px;border-bottom:0.5px solid var(--color-border-tertiary);background:var(--color-background-secondary);position:sticky;top:0;z-index:1}
+.edit-input{font-size:12px;font-family:var(--font-mono);padding:5px 7px;border:0.5px solid var(--color-border-secondary);border-radius:var(--border-radius-md);background:var(--color-background-primary);color:var(--color-text-primary);width:100%;resize:vertical}
+.edit-input:focus{outline:none;border-color:var(--color-border-primary)}
+.edit-row{display:flex;gap:4px;align-items:center;margin-top:6px}
+.ebtn{font-size:11px;padding:4px 8px;border:0.5px solid var(--color-border-secondary);border-radius:var(--border-radius-md);cursor:pointer;white-space:nowrap}
+.ebtn-primary{background:var(--color-background-info);color:#fff;border-color:var(--color-background-info)}
+.ebtn-primary:hover{opacity:.85}
+.ebtn-danger{background:#d32f2f;color:#fff;border-color:#d32f2f}
+.ebtn-danger:hover{opacity:.85}
+.ebtn-default{background:var(--color-background-primary);color:var(--color-text-secondary)}
+.ebtn-default:hover{background:var(--color-background-secondary)}
+.dirty-dot{width:6px;height:6px;border-radius:50%;background:#c47d0e;display:inline-block;margin-right:4px}
+.type-select{font-size:11px;font-family:var(--font-mono);padding:3px 6px;border:0.5px solid var(--color-border-secondary);border-radius:var(--border-radius-md);background:var(--color-background-primary);color:var(--color-text-primary)}
+#saveBtn .dirty-dot{vertical-align:middle}
+
+/* ── Fuzzy search palette ── */
+#palette-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:100;justify-content:center;align-items:flex-start;padding-top:min(20vh,120px)}
+#palette-overlay.open{display:flex}
+#palette{width:min(520px,90vw);background:var(--color-background-primary);border:1px solid var(--color-border-secondary);border-radius:var(--border-radius-lg);box-shadow:0 12px 40px rgba(0,0,0,.25);display:flex;flex-direction:column;max-height:60vh;overflow:hidden}
+#palette-input{font-size:14px;font-family:var(--font-mono);padding:12px 14px;border:none;border-bottom:1px solid var(--color-border-tertiary);background:transparent;color:var(--color-text-primary);outline:none}
+#palette-results{overflow-y:auto;flex:1}
+.pal-item{display:flex;flex-direction:column;padding:7px 14px;cursor:pointer;gap:2px;border-bottom:0.5px solid var(--color-border-tertiary)}
+.pal-item:hover,.pal-item.pal-active{background:var(--color-background-info);color:var(--color-text-info)}
+.pal-item.pal-active .pal-path,.pal-item:hover .pal-path{color:var(--color-text-info);opacity:.7}
+.pal-item.pal-active .pal-value,.pal-item:hover .pal-value{opacity:.85}
+.pal-key{font-size:13px;font-weight:600}
+.pal-key mark{background:none;color:inherit;text-decoration:underline;font-weight:700}
+.pal-path{font-size:10px;color:var(--color-text-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pal-value{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#palette-empty{padding:20px 14px;text-align:center;color:var(--color-text-tertiary);font-size:12px}
+#palette-hint{font-size:10px;color:var(--color-text-tertiary);padding:6px 14px;border-top:0.5px solid var(--color-border-tertiary);text-align:center}
+
+/* ── Related values (grouped) ── */
+.related-scroll{max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
+.rel-group{border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md);background:var(--color-background-primary);font-size:11px}
+.rel-group summary{display:flex;align-items:center;gap:6px;padding:4px 7px;cursor:pointer;list-style:none;user-select:none}
+.rel-group summary::-webkit-details-marker{display:none}
+.rel-group summary::before{content:'\25b6';font-size:8px;color:var(--color-text-tertiary);flex-shrink:0;transition:transform .15s}
+.rel-group[open] summary::before{transform:rotate(90deg)}
+.rel-group-val{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rel-group-count{font-size:9px;color:var(--color-text-tertiary);flex-shrink:0;padding:1px 5px;border-radius:3px;background:var(--color-background-secondary);border:0.5px solid var(--color-border-tertiary)}
+.rel-group-paths{border-top:0.5px solid var(--color-border-tertiary);display:flex;flex-direction:column;gap:0}
+.rel-path-link{display:block;padding:3px 7px 3px 20px;font-size:10px;color:var(--color-text-tertiary);cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-bottom:0.5px solid var(--color-border-tertiary)}
+.rel-path-link:last-child{border-bottom:none}
+.rel-path-link:hover{background:var(--color-background-secondary);color:var(--color-text-primary)}
+.rbadge{display:inline-block;font-size:9px;padding:1px 5px;border-radius:3px;margin-left:4px;font-weight:600;vertical-align:middle}
+.rbadge-null{background:#6b6b6b;color:#fff}
+.rbadge-mismatch{background:#c47d0e;color:#fff}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="landing-title">
+    <h1>JSON Visualizer</h1>
+    <div class="subtitle">Inspect, search and edit local JSON files</div>
+  </div>
+  <div id="dropzone">
+    <div style="font-size:28px;margin-bottom:8px">{ }</div>
+    <div>Drop a JSON file here, or click to browse</div>
+    <div style="font-size:11px;margin-top:6px;color:var(--color-text-tertiary)">Processed entirely in your browser — nothing is uploaded</div>
+    <input type="file" accept=".json,application/json" id="fileInput">
+  </div>
+
+  <div id="main">
+    <div id="breadcrumb-bar">
+      <div id="breadcrumb"></div>
+      <input id="breadcrumb-input" type="text" spellcheck="false" autocomplete="off">
+      <div id="bar-actions">
+        <button class="tbtn" id="searchBtn" title="Ctrl+Space">🔍</button>
+        <button class="tbtn" id="saveBtn" style="display:none"><span id="dirtyDot" class="dirty-dot" style="display:none"></span>💾</button>
+        <button class="tbtn" id="resetBtn" title="Load new file">📂</button>
+      </div>
+    </div>
+    <div id="columns-wrap">
+      <div id="columns"></div>
+      <div id="detail-wrap">
+        <div id="detail-resize"></div>
+        <div id="detail">
+          <div style="color:var(--color-text-tertiary);font-size:12px;margin-top:20px;text-align:center">Select a node to inspect</div>
+        </div>
+      </div>
+    </div>
+    <div id="stats-bar" id="statsBar"></div>
+  </div>
+</div>
+
+<!-- Spotlight search -->
+<div id="spotlight-overlay">
+  <div id="spotlight">
+    <input id="spotlight-input" placeholder="Search keys or values…" type="text" autocomplete="off" spellcheck="false">
+    <div id="spotlight-results"></div>
+    <div id="spotlight-hint">↑↓ Navigate · Enter Select · Esc Close</div>
+  </div>
+</div>
+
+<!-- Fuzzy search palette -->
+<div id="palette-overlay">
+  <div id="palette">
+    <input id="palette-input" placeholder="Search keys, paths, values…" type="text" autocomplete="off" spellcheck="false">
+    <div id="palette-results"></div>
+    <div id="palette-hint">↑↓ Navigate · Enter Select · Esc Close</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/fuse.js/7.0.0/fuse.min.js"></script>
+<script type="module">
+import {EditorView, lineNumbers, highlightSpecialChars, drawSelection, highlightActiveLine, keymap} from 'https://esm.sh/@codemirror/view@6';
+import {EditorState} from 'https://esm.sh/@codemirror/state@6';
+import {foldGutter, syntaxHighlighting, defaultHighlightStyle, HighlightStyle, bracketMatching, foldKeymap} from 'https://esm.sh/@codemirror/language@6';
+import {defaultKeymap, history, historyKeymap} from 'https://esm.sh/@codemirror/commands@6';
+import {highlightSelectionMatches, searchKeymap} from 'https://esm.sh/@codemirror/search@6';
+import {json as jsonLang} from 'https://esm.sh/@codemirror/lang-json@6';
+import {tags} from 'https://esm.sh/@lezer/highlight@1';
+
+/* ── Custom theme matching app CSS variables ── */
+const appTheme=EditorView.theme({
+  '&':{
+    backgroundColor:'var(--color-background-secondary)',
+    color:'var(--color-text-primary)',
+    fontFamily:'var(--font-mono)',
+    borderRadius:'var(--border-radius-md)',
+  },
+  '.cm-content':{
+    caretColor:'var(--color-text-primary)',
+    fontFamily:'var(--font-mono)',
+    padding:'4px 0',
+  },
+  '.cm-cursor':{borderLeftColor:'var(--color-text-primary)'},
+  '.cm-activeLine':{backgroundColor:'transparent'},
+  '.cm-gutters':{
+    backgroundColor:'var(--color-background-secondary)',
+    color:'var(--color-text-tertiary)',
+    border:'none',
+    borderRight:'0.5px solid var(--color-border-tertiary)',
+  },
+  '.cm-activeLineGutter':{backgroundColor:'transparent'},
+  '.cm-lineNumbers .cm-gutterElement':{
+    fontSize:'10px',
+    padding:'0 6px 0 4px',
+    minWidth:'2.5em',
+    color:'var(--color-text-tertiary)',
+  },
+  '.cm-foldGutter .cm-gutterElement':{
+    fontSize:'10px',
+    padding:'0 2px',
+    color:'var(--color-text-tertiary)',
+  },
+  '.cm-selectionBackground':{backgroundColor:'var(--color-background-info) !important',opacity:'.35'},
+  '&.cm-focused .cm-selectionBackground':{backgroundColor:'var(--color-background-info) !important',opacity:'.35'},
+  '.cm-matchingBracket':{backgroundColor:'var(--color-background-info)',opacity:'.3',outline:'1px solid var(--color-border-secondary)'},
+  '.cm-searchMatch':{backgroundColor:'rgba(255,210,0,0.25)',outline:'1px solid rgba(255,210,0,0.5)'},
+  '.cm-foldPlaceholder':{
+    backgroundColor:'var(--color-background-secondary)',
+    border:'0.5px solid var(--color-border-secondary)',
+    color:'var(--color-text-tertiary)',
+    borderRadius:'var(--border-radius-md)',
+    padding:'0 4px',
+    margin:'0 2px',
+  },
+  '.cm-scroller':{
+    overflow:'auto',
+    scrollbarWidth:'thin',
+    scrollbarColor:'var(--color-border-secondary) var(--color-background-secondary)',
+  },
+  '.cm-scroller::-webkit-scrollbar':{width:'8px',height:'8px'},
+  '.cm-scroller::-webkit-scrollbar-track':{background:'var(--color-background-secondary)'},
+  '.cm-scroller::-webkit-scrollbar-thumb':{background:'var(--color-border-secondary)',borderRadius:'4px'},
+  '.cm-scroller::-webkit-scrollbar-thumb:hover':{background:'var(--color-border-primary)'},
+});
+
+const minimalSetup=[
+  lineNumbers(),
+  highlightSpecialChars(),
+  history(),
+  foldGutter(),
+  drawSelection(),
+  syntaxHighlighting(HighlightStyle.define([
+    {tag:tags.propertyName,color:'#e06c75'},
+    {tag:tags.string,color:'#98c379'},
+  ])),
+  syntaxHighlighting(defaultHighlightStyle,{fallback:true}),
+  bracketMatching(),
+  highlightActiveLine(),
+  highlightSelectionMatches(),
+  keymap.of([...defaultKeymap,...searchKeymap,...historyKeymap,...foldKeymap]),
+];
+
+/* Expose CM factory to the main script scope */
+window._createCMEditor=function(container,jsonStr){
+  const extensions=[
+    appTheme,
+    minimalSetup,
+    jsonLang(),
+    EditorView.editable.of(false),
+    EditorState.readOnly.of(true),
+    EditorView.lineWrapping,
+  ];
+  return new EditorView({
+    doc:jsonStr,
+    extensions,
+    parent:container
+  });
+};
+window._updateCMEditor=function(view,nextDoc){
+  if(!view)return;
+  const cur=view.state.doc.toString();
+  if(cur===nextDoc)return;
+  view.dispatch({changes:{from:0,to:view.state.doc.length,insert:nextDoc}});
+};
+window._cmReady=true;
+if(window._onCmReady)window._onCmReady();
+</script>
+<script>
+const dz=document.getElementById('dropzone');
+const fileInput=document.getElementById('fileInput');
+const mainEl=document.getElementById('main');
+const columnsEl=document.getElementById('columns');
+const detailEl=document.getElementById('detail');
+const breadcrumbEl=document.getElementById('breadcrumb');
+const breadcrumbInput=document.getElementById('breadcrumb-input');
+const statsBarEl=document.getElementById('stats-bar');
+const spotlightOverlay=document.getElementById('spotlight-overlay');
+const spotlightInput=document.getElementById('spotlight-input');
+const spotlightResultsEl=document.getElementById('spotlight-results');
+let kbColIdx=-1; /* which column has keyboard focus */
+let kbRowIdx=-1; /* which row within that column */
+
+let rootData=null;
+let selectedPath=[];
+let searchTerm='';
+let searchMatchesSet=new Set(); /* O(1) lookups */
+let searchMatchesList=[]; /* ordered list for dropdown */
+let searchDropIdx=-1;
+let fileHandle=null;
+let isDirty=false;
+let currentFileName='';
+let cachedFileSize=''; /* avoid re-stringify on dirty UI */
+let dataWorker=null;
+let workerReady=false;
+let pendingWorkerRequests=new Map();
+let workerReqId=0;
+let parseToken=0;
+let paletteResults=[];
+let paletteIdx=0;
+let relatedIndex=null; /* Map<string, Array<{path,value,pathArray}>> built at load */
+let kbFocusedEl=null; /* cached reference for quick highlight removal */
+let detailDebounceTimer=null; /* debounce detail preview during kb nav */
+let spotlightDebounceTimer=null; /* debounce spotlight search input */
+let hoverDebounceTimer=null; /* debounce hover selection */
+let previewPath=null; /* path being previewed (hover/kb focus) without committing */
+let columnVirtualState=new Map();
+let rawJsonEditorView=null;
+let rawJsonEditorParent=null;
+let reindexTimer=null;
+let paletteDebounceTimer=null;
+let paletteQueryLower='';
+let paletteReqToken=0;
+let virtualRefreshRaf=0;
+let columnScrollMemory=new Map();
+
+dz.addEventListener('click',async ()=>{
+  if(window.showOpenFilePicker){
+    try{
+      [fileHandle]=await window.showOpenFilePicker({types:[{description:'JSON',accept:{'application/json':['.json']}}]});
+      const file=await fileHandle.getFile();
+      loadFile(file);
+    }catch(e){}
+  } else {
+    fileInput.click();
+  }
+});
+dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('drag')});
+dz.addEventListener('dragleave',()=>dz.classList.remove('drag'));
+dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('drag');loadFile(e.dataTransfer.files[0])});
+fileInput.addEventListener('change',e=>loadFile(e.target.files[0]));
+const saveBtn=document.getElementById('saveBtn');
+const landingTitleEl=document.getElementById('landing-title');
+document.getElementById('resetBtn').addEventListener('click',()=>{
+  rootData=null;selectedPath=[];searchTerm='';searchMatchesList=[];searchMatchesSet=new Set();
+  fileHandle=null;isDirty=false;currentFileName='';
+  stopDataWorker();
+  workerReady=false;
+  pendingWorkerRequests.clear();
+  columnVirtualState.clear();
+  landingTitleEl.style.display='';
+  mainEl.style.display='none';dz.style.display='';fileInput.value='';
+  saveBtn.style.display='none';
+  document.getElementById('dirtyDot').style.display='none';
+});
+
+function stopDataWorker(){
+  if(dataWorker){
+    dataWorker.terminate();
+    dataWorker=null;
+  }
+  pendingWorkerRequests.forEach(p=>p.reject(new Error('Worker terminated')));
+  pendingWorkerRequests.clear();
+}
+
+function initDataWorker(){
+  stopDataWorker();
+  const workerCode=`
+importScripts('https://cdnjs.cloudflare.com/ajax/libs/fuse.js/7.0.0/fuse.min.js');
+let rootData=null;
+let entries=[];
+let paletteRecords=[];
+let paletteLastQuery='';
+let paletteLastCandidates=null;
+
+function isObject(v){return v!==null&&typeof v==='object';}
+
+function formatValue(raw){
+  if(raw===null)return'null';
+  if(raw===undefined)return'undefined';
+  if(typeof raw==='boolean')return String(raw);
+  if(typeof raw==='number')return raw.toLocaleString();
+  if(typeof raw==='string')return raw;
+  if(Array.isArray(raw))return'Array['+raw.length+']';
+  if(typeof raw==='object')return'Object{'+Object.keys(raw).length+'}';
+  return String(raw);
+}
+
+function flattenForIndex(data){
+  const flat=[];
+  const stack=[{val:data,path:[]}];
+  while(stack.length){
+    const cur=stack.pop();
+    const val=cur.val;
+    if(!isObject(val))continue;
+    const keys=Array.isArray(val)?val.map((_,i)=>i):Object.keys(val);
+    for(let i=0;i<keys.length;i++){
+      const k=keys[i];
+      const cp=cur.path.concat([k]);
+      const child=val[k];
+      const rawType=child===null?'null':(Array.isArray(child)?'array':typeof child);
+      flat.push({key:String(k),path:cp.join('.'),rawType:rawType,formattedValue:formatValue(child),pathArray:cp});
+      if(isObject(child))stack.push({val:child,path:cp});
+    }
+  }
+  return flat;
+}
+
+function buildIndexes(){
+  entries=flattenForIndex(rootData);
+  paletteRecords=entries.map((entry,idx)=>({
+    idx:idx,
+    k:String(entry.key).toLowerCase(),
+    p:String(entry.path).toLowerCase(),
+    v:String(entry.formattedValue).toLowerCase(),
+  }));
+  paletteLastQuery='';
+  paletteLastCandidates=null;
+}
+
+function fuzzySubsequenceScore(query,target){
+  if(!query||!target)return-1;
+  let qi=0;
+  let spanStart=-1;
+  let spanEnd=-1;
+  for(let i=0;i<target.length&&qi<query.length;i++){
+    if(target[i]===query[qi]){
+      if(spanStart===-1)spanStart=i;
+      spanEnd=i;
+      qi++;
+    }
+  }
+  if(qi!==query.length)return-1;
+  const span=(spanEnd-spanStart)+1;
+  const compactBonus=Math.max(0,query.length*2-span);
+  return 20+compactBonus;
+}
+
+function paletteScore(rec,query){
+  const k=rec.k;
+  const p=rec.p;
+  const v=rec.v;
+  if(k===query)return 160;
+  if(k.startsWith(query))return 135;
+  const kPos=k.indexOf(query);
+  if(kPos!==-1)return 120-Math.min(30,kPos);
+  if(p===query)return 105;
+  if(p.startsWith(query))return 95;
+  const pPos=p.indexOf(query);
+  if(pPos!==-1)return 85-Math.min(30,pPos);
+  const vPos=v.indexOf(query);
+  if(vPos!==-1)return 60-Math.min(25,vPos);
+  const fk=fuzzySubsequenceScore(query,k);
+  if(fk!==-1)return fk;
+  const fp=fuzzySubsequenceScore(query,p);
+  if(fp!==-1)return fp-3;
+  return-1;
+}
+
+function searchPalette(query){
+  const q=String(query||'').trim().toLowerCase();
+  if(!q)return[];
+
+  const candidateIndexes=(paletteLastCandidates&&q.startsWith(paletteLastQuery))?paletteLastCandidates:null;
+  const top=[];
+  let worstScore=Infinity;
+  let worstPos=-1;
+  let hits=0;
+  const nextCandidates=[];
+
+  function consider(recIdx){
+    const rec=paletteRecords[recIdx];
+    const score=paletteScore(rec,q);
+    if(score<0)return;
+    hits++;
+    if(nextCandidates.length<25000)nextCandidates.push(recIdx);
+    if(top.length<60){
+      top.push({score:score,idx:recIdx});
+      if(score<worstScore){worstScore=score;worstPos=top.length-1;}
+      return;
+    }
+    if(score<=worstScore)return;
+    top[worstPos]={score:score,idx:recIdx};
+    worstScore=top[0].score;
+    worstPos=0;
+    for(let i=1;i<top.length;i++){
+      if(top[i].score<worstScore){
+        worstScore=top[i].score;
+        worstPos=i;
+      }
+    }
+  }
+
+  if(candidateIndexes){
+    for(let i=0;i<candidateIndexes.length;i++)consider(candidateIndexes[i]);
+  }else{
+    for(let i=0;i<paletteRecords.length;i++)consider(i);
+  }
+
+  if(q.length>=2&&hits>0&&hits<=25000&&nextCandidates.length===hits){
+    paletteLastCandidates=nextCandidates;
+    paletteLastQuery=q;
+  }else{
+    paletteLastCandidates=null;
+    paletteLastQuery=q;
+  }
+
+  top.sort((a,b)=>b.score-a.score||a.idx-b.idx);
+  const out=[];
+  for(let i=0;i<top.length;i++)out.push(entries[top[i].idx]);
+  return out;
+}
+
+function runSpotlight(query){
+  const term=String(query||'').trim().toLowerCase();
+  if(!term)return[];
+  const out=[];
+  for(let i=0;i<entries.length;i++){
+    const item=entries[i];
+    if(item.key.toLowerCase().includes(term)||String(item.formattedValue).toLowerCase().includes(term)){
+      out.push(item.pathArray.join('/'));
+    }
+  }
+  return out;
+}
+
+self.onmessage=function(e){
+  const msg=e.data||{};
+  const reqId=msg.reqId;
+  try{
+    if(msg.type==='parse-index'){
+      rootData=JSON.parse(msg.text);
+      buildIndexes();
+      self.postMessage({type:'parsed-indexed',reqId:reqId,rootData:rootData,entryCount:entries.length});
+      return;
+    }
+    if(msg.type==='reindex'){
+      rootData=msg.rootData;
+      buildIndexes();
+      self.postMessage({type:'reindexed',reqId:reqId,entryCount:entries.length});
+      return;
+    }
+    if(msg.type==='spotlight-search'){
+      const results=runSpotlight(msg.query).slice(0,400);
+      self.postMessage({type:'spotlight-results',reqId:reqId,results:results});
+      return;
+    }
+    if(msg.type==='palette-search'){
+      const results=searchPalette(msg.query||'').map(x=>({key:x.key,path:x.path,formattedValue:x.formattedValue,rawType:x.rawType,pathArray:x.pathArray}));
+      self.postMessage({type:'palette-results',reqId:reqId,results:results});
+      return;
+    }
+  }catch(err){
+    self.postMessage({type:'worker-error',reqId:reqId,message:err&&err.message?err.message:String(err)});
+  }
+};
+`;
+  dataWorker=new Worker(URL.createObjectURL(new Blob([workerCode],{type:'application/javascript'})));
+  workerReady=true;
+  dataWorker.onmessage=(e)=>{
+    const msg=e.data||{};
+    if(msg.type==='worker-error'){
+      const pending=pendingWorkerRequests.get(msg.reqId);
+      if(pending){pending.reject(new Error(msg.message));pendingWorkerRequests.delete(msg.reqId);} 
+      return;
+    }
+    const pending=pendingWorkerRequests.get(msg.reqId);
+    if(pending){pending.resolve(msg);pendingWorkerRequests.delete(msg.reqId);} 
+  };
+}
+
+function workerRequest(type,payload){
+  if(!workerReady||!dataWorker)initDataWorker();
+  return new Promise((resolve,reject)=>{
+    const reqId=++workerReqId;
+    pendingWorkerRequests.set(reqId,{resolve,reject});
+    dataWorker.postMessage(Object.assign({type,reqId},payload||{}));
+  });
+}
+
+/* ── Spotlight search ── */
+function openSpotlight(){
+  if(!rootData)return;
+  spotlightOverlay.classList.add('open');
+  spotlightInput.value='';searchTerm='';searchMatchesList=[];searchMatchesSet=new Set();searchDropIdx=-1;
+  spotlightResultsEl.innerHTML='<div class="sd-empty">Start typing to search…</div>';
+  setTimeout(()=>spotlightInput.focus(),30);
+}
+function closeSpotlight(){
+  spotlightOverlay.classList.remove('open');
+  spotlightInput.blur();
+  searchTerm='';searchMatchesList=[];searchMatchesSet=new Set();searchDropIdx=-1;
+}
+
+document.getElementById('searchBtn').addEventListener('click',openSpotlight);
+spotlightOverlay.addEventListener('mousedown',e=>{if(e.target===spotlightOverlay)closeSpotlight();});
+
+spotlightInput.addEventListener('input',()=>{
+  clearTimeout(spotlightDebounceTimer);
+  spotlightDebounceTimer=setTimeout(async ()=>{
+    searchTerm=spotlightInput.value.trim().toLowerCase();
+    if(!searchTerm){
+      searchMatchesList=[];
+      searchMatchesSet=new Set();
+      searchDropIdx=-1;
+      renderSpotlightResults();
+      return;
+    }
+    try{
+      const response=await workerRequest('spotlight-search',{query:searchTerm});
+      searchMatchesList=response.results||[];
+      searchMatchesSet=new Set(searchMatchesList);
+    }catch(_err){
+      searchMatchesList=[];
+      searchMatchesSet=new Set();
+    }
+    searchDropIdx=searchMatchesList.length>0?0:-1;
+    renderSpotlightResults();
+  },120);
+});
+spotlightInput.addEventListener('keydown',e=>{
+  if(e.key==='ArrowDown'){e.preventDefault();if(searchDropIdx<Math.min(searchMatchesList.length,80)-1){searchDropIdx++;updateSpotlightActive();}}
+  else if(e.key==='ArrowUp'){e.preventDefault();if(searchDropIdx>0){searchDropIdx--;updateSpotlightActive();}}
+  else if(e.key==='Enter'){e.preventDefault();selectSearchResult();}
+  else if(e.key==='Escape'){e.preventDefault();closeSpotlight();}
+});
+
+document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key===' '){e.preventDefault();if(spotlightOverlay.classList.contains('open'))closeSpotlight();else openSpotlight();}
+});
+
+function renderSpotlightResults(){
+  if(!searchTerm){spotlightResultsEl.innerHTML='<div class="sd-empty">Start typing to search…</div>';return;}
+  if(!searchMatchesList.length){spotlightResultsEl.innerHTML='<div class="sd-empty">No results</div>';return;}
+  const limit=Math.min(searchMatchesList.length,80);
+  let html='';
+  for(let i=0;i<limit;i++){
+    const m=searchMatchesList[i];
+    const segments=m.split('/');
+    const key=segments[segments.length-1];
+    const val=getValueAtSlashPath(m);
+    const valStr=val===null?'null':(val===undefined?'undefined':(typeof val==='object'?(Array.isArray(val)?'['+val.length+']':'{'+Object.keys(val).length+'}'):String(val)));
+    const valCls=val===null?'val-null':(typeof val==='number'?'val-num':(typeof val==='boolean'?'val-bool':(typeof val==='string'?'val-str':'')));
+    const cls='sd-item'+(i===searchDropIdx?' sd-active':'');
+    html+='<div class="'+cls+'" data-idx="'+i+'">';
+    html+='<span class="sd-key">'+escHtml(key)+'</span>';
+    html+='<span class="sd-sep">—</span>';
+    html+='<span class="sd-val '+valCls+'">'+(valStr.length>40?escHtml(valStr.slice(0,40))+'…':escHtml(valStr))+'</span>';
+    html+='<span class="sd-path">'+escHtml(segments.slice(0,-1).join('.')||'root')+'</span>';
+    html+='</div>';
+  }
+  if(searchMatchesList.length>limit)html+='<div class="sd-empty">… '+(searchMatchesList.length-limit)+' more</div>';
+  spotlightResultsEl.innerHTML=html;
+  spotlightResultsEl.querySelectorAll('.sd-item').forEach(el=>{
+    el.addEventListener('click',()=>{searchDropIdx=parseInt(el.dataset.idx);selectSearchResult();});
+  });
+  const active=spotlightResultsEl.querySelector('.sd-active');
+  if(active)active.scrollIntoView({block:'nearest'});
+}
+
+/* Fast active-class toggle for arrow key navigation in spotlight */
+function updateSpotlightActive(){
+  const prev=spotlightResultsEl.querySelector('.sd-active');
+  if(prev)prev.classList.remove('sd-active');
+  const items=spotlightResultsEl.querySelectorAll('.sd-item');
+  if(items[searchDropIdx]){
+    items[searchDropIdx].classList.add('sd-active');
+    items[searchDropIdx].scrollIntoView({block:'nearest'});
+  }
+}
+
+function getValueAtSlashPath(slashPath){
+  const segments=slashPath.split('/');
+  let cur=rootData;
+  for(const seg of segments){
+    if(cur==null)return undefined;
+    if(Array.isArray(cur))cur=cur[Number(seg)];
+    else cur=cur[seg];
+  }
+  return cur;
+}
+
+function selectSearchResult(){
+  if(searchDropIdx<0||!searchMatchesList.length)return;
+  const matchPath=searchMatchesList[searchDropIdx];
+  const segments=matchPath.split('/');
+  const proper=[];
+  let cur=rootData;
+  for(const seg of segments){
+    if(Array.isArray(cur)){proper.push(Number(seg));cur=cur[Number(seg)];}
+    else{proper.push(seg);cur=cur?cur[seg]:undefined;}
+  }
+  selectedPath=proper;
+  closeSpotlight();
+  searchTerm='';searchMatchesList=[];searchMatchesSet=new Set();searchDropIdx=-1;
+  renderAll();
+  syncKbToSelectedPath();
+  setTimeout(()=>{columnsEl.scrollLeft=columnsEl.scrollWidth},20);
+}
+
+function loadFile(file){
+  if(!file)return;
+  const r=new FileReader();
+  const token=++parseToken;
+  r.onload=async e=>{
+    try{
+      initDataWorker();
+      const parsed=await workerRequest('parse-index',{text:e.target.result});
+      if(token!==parseToken)return;
+      rootData=parsed.rootData;
+      selectedPath=[];searchTerm='';searchMatchesList=[];searchMatchesSet=new Set();
+      isDirty=false;currentFileName=file.name;
+      cachedFileSize=(file.size/1024).toFixed(1);
+      landingTitleEl.style.display='none';
+      dz.style.display='none';
+      mainEl.style.display='flex';
+      saveBtn.style.display='none';
+      document.getElementById('dirtyDot').style.display='none';
+      statsBarEl.textContent=file.name+' · '+cachedFileSize+' KB';
+      buildRelatedIndex();
+      renderAll();
+      columnVirtualState.clear();
+    }catch(err){alert('Invalid JSON: '+err.message)}
+  };
+  r.readAsText(file);
+}
+
+async function saveToFile(){
+  const json=JSON.stringify(rootData,null,2);
+  if(fileHandle){
+    try{
+      const writable=await fileHandle.createWritable();
+      await writable.write(json);
+      await writable.close();
+      isDirty=false;updateDirtyUI();
+      showSaveFlash();
+      return;
+    }catch(e){/* fall through to download */}
+  }
+  const blob=new Blob([json],{type:'application/json'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;a.download=currentFileName||'data.json';
+  a.click();URL.revokeObjectURL(url);
+  isDirty=false;updateDirtyUI();
+}
+
+function markDirty(){
+  isDirty=true;updateDirtyUI();
+  buildRelatedIndex(); /* rebuild related index on edit */
+  clearTimeout(reindexTimer);
+  reindexTimer=setTimeout(()=>{
+    if(rootData)workerRequest('reindex',{rootData}).catch(()=>{});
+  },120);
+}
+
+function updateDirtyUI(){
+  saveBtn.style.display=isDirty?'':'none';
+  const dot=document.getElementById('dirtyDot');
+  if(dot)dot.style.display=isDirty?'inline-block':'none';
+  if(isDirty)statsBarEl.textContent=currentFileName+' · unsaved changes';
+  else statsBarEl.textContent=currentFileName+' · '+cachedFileSize+' KB';
+}
+
+function showSaveFlash(){
+  const prev=statsBarEl.textContent;
+  statsBarEl.textContent='Saved ✓';
+  setTimeout(()=>{statsBarEl.textContent=prev;updateDirtyUI();},1200);
+}
+
+saveBtn.addEventListener('click',saveToFile);
+
+document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();if(isDirty)saveToFile();}
+});
+
+function setValueAt(path,newVal){
+  if(!path.length){rootData=newVal;markDirty();renderAll();return;}
+  const parent=getAt(rootData,path.slice(0,-1));
+  if(parent==null)return;
+  parent[path[path.length-1]]=newVal;
+  markDirty();
+}
+
+function deleteNodeAt(path){
+  if(!path.length)return;
+  const parentPath=path.slice(0,-1);
+  const parent=getAt(rootData,parentPath);
+  if(parent==null)return;
+  const key=path[path.length-1];
+  if(Array.isArray(parent)){parent.splice(key,1);}
+  else{delete parent[key];}
+  selectedPath=parentPath;
+  markDirty();
+  renderAll();
+}
+
+function addChild(path,key,val){
+  const target=getAt(rootData,path);
+  if(Array.isArray(target)){target.push(val);}
+  else if(typeof target==='object'&&target!==null){target[key]=val;}
+  markDirty();
+  renderAll();
+}
+
+function renameKeyAt(path,newKey){
+  if(!path.length)return;
+  const parentPath=path.slice(0,-1);
+  const parent=getAt(rootData,parentPath);
+  if(!parent||Array.isArray(parent))return;
+  const oldKey=String(path[path.length-1]);
+  if(oldKey===newKey)return;
+  const entries=Object.entries(parent);
+  const idx=entries.findIndex(([k])=>k===oldKey);
+  if(idx===-1)return;
+  entries[idx][0]=newKey;
+  for(const k of Object.keys(parent))delete parent[k];
+  for(const [k,v] of entries)parent[k]=v;
+  selectedPath=[...parentPath,newKey];
+  markDirty();
+  renderAll();
+}
+
+function getAt(data,path){
+  let cur=data;
+  for(const p of path){if(cur==null)return undefined;cur=cur[p];}
+  return cur;
+}
+
+function isObject(v){return v!==null&&typeof v==='object'}
+
+function typeLabel(v){
+  if(v===null)return'null';
+  if(Array.isArray(v))return'array';
+  return typeof v;
+}
+
+function renderAll(){
+  previewPath=null;
+  renderBreadcrumb();
+  renderColumns();
+  renderDetail();
+}
+
+function renderBreadcrumb(){
+  breadcrumbInput.style.display='none';
+  breadcrumbEl.style.display='';
+  const activePath=previewPath||selectedPath;
+  if(!activePath.length){
+    breadcrumbEl.innerHTML='<span style="color:var(--color-text-tertiary)">root</span>';
+    return;
+  }
+  let html='<span class="crumb" data-idx="-1">root</span>';
+  activePath.forEach((p,i)=>{
+    html+='<span class="sep">/</span><span class="crumb" data-idx="'+i+'">'+escHtml(String(p))+'</span>';
+  });
+  breadcrumbEl.innerHTML=html;
+  breadcrumbEl.querySelectorAll('.crumb').forEach(el=>{
+    el.addEventListener('click',e=>{
+      if(e.detail===2)return; /* let dblclick handler fire */
+      const idx=parseInt(el.dataset.idx);
+      selectedPath=idx===-1?[]:selectedPath.slice(0,idx+1);
+      renderAll();
+      syncKbToSelectedPath();
+    });
+  });
+}
+
+/* Editable breadcrumb: double-click to type a path */
+breadcrumbEl.addEventListener('dblclick',()=>{
+  breadcrumbEl.style.display='none';
+  breadcrumbInput.style.display='block';
+  breadcrumbInput.value=selectedPath.length?selectedPath.join('.'):'';
+  breadcrumbInput.focus();
+  breadcrumbInput.select();
+});
+breadcrumbInput.addEventListener('keydown',e=>{
+  if(e.key==='Enter'){e.preventDefault();commitBreadcrumbInput();}
+  if(e.key==='Escape'){e.preventDefault();cancelBreadcrumbInput();}
+});
+breadcrumbInput.addEventListener('blur',()=>cancelBreadcrumbInput());
+function commitBreadcrumbInput(){
+  const raw=breadcrumbInput.value.trim();
+  if(!raw){selectedPath=[];}
+  else{
+    const segments=raw.split(/[\.\/ ]+/);
+    const proper=[];
+    let cur=rootData;
+    for(const seg of segments){
+      if(cur==null)break;
+      if(Array.isArray(cur)){const n=Number(seg);proper.push(n);cur=cur[n];}
+      else if(typeof cur==='object'){proper.push(seg);cur=cur[seg];}
+      else break;
+    }
+    selectedPath=proper;
+  }
+  breadcrumbInput.style.display='none';
+  breadcrumbEl.style.display='';
+  renderAll();
+  syncKbToSelectedPath();
+  setTimeout(()=>{columnsEl.scrollLeft=columnsEl.scrollWidth},20);
+}
+function cancelBreadcrumbInput(){
+  breadcrumbInput.style.display='none';
+  breadcrumbEl.style.display='';
+}
+
+/* ── Resizable detail panel ── */
+(function initResize(){
+  const handle=document.getElementById('detail-resize');
+  let startX,startW;
+  handle.addEventListener('mousedown',e=>{
+    e.preventDefault();
+    startX=e.clientX;
+    startW=detailEl.offsetWidth;
+    handle.classList.add('dragging');
+    document.addEventListener('mousemove',onMove);
+    document.addEventListener('mouseup',onUp);
+  });
+  function onMove(e){
+    const diff=startX-e.clientX;
+    const newW=Math.max(120,Math.min(600,startW+diff));
+    detailEl.style.width=newW+'px';
+  }
+  function onUp(){
+    handle.classList.remove('dragging');
+    document.removeEventListener('mousemove',onMove);
+    document.removeEventListener('mouseup',onUp);
+  }
+})();
+
+/* ── Keyboard column navigation ── */
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'||e.target.tagName==='SELECT')return;
+  if(spotlightOverlay.classList.contains('open'))return;
+  if(document.getElementById('palette-overlay').classList.contains('open'))return;
+  if(!rootData)return;
+
+  const cols=columnsEl.querySelectorAll('.col:not(.col-preview)');
+  if(!cols.length)return;
+
+  const navKey=e.key==='ArrowDown'||e.key==='ArrowUp'||e.key==='ArrowRight'||e.key==='ArrowLeft'||e.key==='Enter';
+  if(navKey&&initializeKeyboardFocusIfNeeded()){
+    e.preventDefault();
+    return;
+  }
+
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    e.preventDefault();
+    if(kbColIdx<0){kbColIdx=0;kbRowIdx=0;}
+    const vState=columnVirtualState.get(kbColIdx);
+    const items=cols[kbColIdx]?.querySelectorAll('.col-item');
+    const itemCount=vState?vState.keys.length:(items?items.length:0);
+    if(!itemCount)return;
+    if(e.key==='ArrowDown')kbRowIdx=Math.min(kbRowIdx+1,itemCount-1);
+    else kbRowIdx=Math.max(kbRowIdx-1,0);
+    highlightKbItem(columnsEl.querySelectorAll('.col'));
+    clearTimeout(detailDebounceTimer);
+    detailDebounceTimer=setTimeout(()=>previewItem(kbColIdx,kbRowIdx),50);
+  }
+  else if(e.key==='ArrowRight'||e.key==='Enter'){
+    e.preventDefault();
+    if(kbColIdx<0){kbColIdx=0;kbRowIdx=0;highlightKbItem(cols);return;}
+    commitItem(kbColIdx,kbRowIdx);
+    setTimeout(()=>{
+      const newCols=columnsEl.querySelectorAll('.col:not(.col-preview)');
+      if(newCols.length>kbColIdx+1){
+        kbColIdx++;
+        kbRowIdx=0;
+        previewItem(kbColIdx,kbRowIdx);
+      }
+      highlightKbItem(columnsEl.querySelectorAll('.col'));
+    },20);
+  }
+  else if(e.key==='ArrowLeft'){
+    e.preventDefault();
+    if(kbColIdx<=0)return;
+    kbColIdx--;
+    previewPath=null;
+    /* Keep selectedPath so the item at this column is still marked .selected */
+    selectedPath=selectedPath.slice(0,kbColIdx+1);
+    renderAll();
+    syncKbToSelectedPath();
+    highlightKbItem(columnsEl.querySelectorAll('.col'));
+  }
+});
+
+function initializeKeyboardFocusIfNeeded(){
+  if(kbColIdx>=0)return false;
+  if(selectedPath.length){
+    syncKbToSelectedPath();
+  }else{
+    kbColIdx=0;
+    kbRowIdx=0;
+    highlightKbItem(columnsEl.querySelectorAll('.col'));
+  }
+  previewItem(kbColIdx,kbRowIdx);
+  return true;
+}
+
+function highlightKbItem(cols){
+  if(kbFocusedEl){kbFocusedEl.classList.remove('kb-focus');kbFocusedEl=null;}
+  columnsEl.querySelectorAll('.col-item.kb-focus').forEach(el=>el.classList.remove('kb-focus'));
+  updateFocusedColumnClasses();
+  if(kbColIdx<0)return;
+  const virtual=columnVirtualState.get(kbColIdx);
+  if(virtual){
+    const top=kbRowIdx*virtual.rowHeight;
+    const bottom=top+virtual.rowHeight;
+    const viewTop=virtual.body.scrollTop;
+    const viewBottom=viewTop+virtual.body.clientHeight;
+    if(top<viewTop)virtual.body.scrollTop=top;
+    else if(bottom>viewBottom)virtual.body.scrollTop=Math.max(0,bottom-virtual.body.clientHeight);
+    renderVirtualRows(kbColIdx);
+  }
+  const allCols=cols||columnsEl.querySelectorAll('.col');
+  const items=allCols[kbColIdx]?.querySelectorAll('.col-item');
+  if(items&&items.length){
+    const fallback=Array.from(items).find(el=>Number(el.dataset.row)===kbRowIdx);
+    if(fallback){
+      kbFocusedEl=fallback;
+      kbFocusedEl.classList.add('kb-focus');
+      kbFocusedEl.scrollIntoView({block:'nearest'});
+    }
+  }
+}
+
+/*
+ * Preview: show detail + a child-preview column for the item at (colIdx, rowIdx).
+ * This does NOT change selectedPath. It removes any existing preview column,
+ * removes committed columns that are deeper than the hovered column,
+ * then appends one preview column if the item has children.
+ */
+function previewItem(colIdx,rowIdx){
+  const path=getPathForColRow(colIdx,rowIdx);
+  if(!path)return;
+  previewPath=path;
+  /* Remove existing preview column */
+  columnsEl.querySelectorAll('.col-preview').forEach(el=>el.remove());
+  /* Unhide all committed columns, then selectively hide deeper ones */
+  columnsEl.querySelectorAll('.col-hidden').forEach(el=>el.classList.remove('col-hidden'));
+  const committed=columnsEl.querySelectorAll('.col:not(.col-preview)');
+  for(let i=committed.length-1;i>colIdx;i--){
+    rememberColumnScroll(committed[i]);
+    committed[i].classList.add('col-hidden');
+  }
+  /* Show preview children column */
+  const val=getAt(rootData,path);
+  if(isObject(val)){
+    columnsEl.appendChild(buildPreviewColumn(val,path));
+  }
+  /* Update detail + breadcrumb */
+  renderBreadcrumb();
+  renderDetail();
+  /* Highlight previewed item */
+  columnsEl.querySelectorAll('.col-item.previewed').forEach(el=>el.classList.remove('previewed'));
+  const col=committed[colIdx];
+  if(col){
+    const items=col.querySelectorAll('.col-item');
+    const target=Array.from(items).find(el=>Number(el.dataset.row)===rowIdx);
+    if(target)target.classList.add('previewed');
+  }
+}
+
+/*
+ * Commit: set selectedPath to the item at (colIdx, rowIdx), clear preview, full re-render.
+ */
+function commitItem(colIdx,rowIdx){
+  const path=previewPath||getPathForColRow(colIdx,rowIdx);
+  if(!path)return;
+  selectedPath=path;
+  previewPath=null;
+  renderAll();
+}
+
+/* Cancel hover preview and snap back to committed selectedPath */
+function cancelPreview(){
+  if(!previewPath)return;
+  previewPath=null;
+  clearTimeout(hoverDebounceTimer);
+  columnsEl.querySelectorAll('.col-preview').forEach(el=>el.remove());
+  columnsEl.querySelectorAll('.col-hidden').forEach(el=>{
+    el.classList.remove('col-hidden');
+    restoreColumnScroll(el);
+  });
+  columnsEl.querySelectorAll('.col-item.previewed').forEach(el=>el.classList.remove('previewed'));
+  if(kbFocusedEl){kbFocusedEl.classList.remove('kb-focus');kbFocusedEl=null;}
+  scheduleVirtualRefresh();
+  renderBreadcrumb();
+  renderDetail();
+}
+
+/* Reconstruct a child path from column and row indices without JSON.stringify */
+function getPathForColRow(colIdx,rowIdx){
+  /* Columns: 0=root, 1=selectedPath[0], ... The data shown in col N has parent path = selectedPath.slice(0,N-1) for N>0, or [] for 0 */
+  const levels=[{data:rootData,path:[]}];
+  selectedPath.forEach((_,i)=>{
+    const p=selectedPath.slice(0,i+1);
+    const d=getAt(rootData,p);
+    if(isObject(d))levels.push({data:d,path:p});
+  });
+  const level=levels[colIdx];
+  if(!level)return selectedPath;
+  const keys=Array.isArray(level.data)?level.data.map((_,i)=>i):Object.keys(level.data);
+  const k=keys[rowIdx];
+  return k!==undefined?[...level.path,k]:selectedPath;
+}
+
+/* After navigating to a path (e.g. search), sync kb cursor to the last selected column/row */
+function syncKbToSelectedPath(){
+  if(!selectedPath.length){kbColIdx=-1;kbRowIdx=-1;highlightKbItem();return;}
+  /* The selected item sits in column = selectedPath.length - 1 (0-based among the rendered columns, where col 0 = root) */
+  const lastKey=selectedPath[selectedPath.length-1];
+  const parentPath=selectedPath.slice(0,-1);
+  const parent=getAt(rootData,parentPath);
+  if(!isObject(parent)){kbColIdx=-1;kbRowIdx=-1;highlightKbItem();return;}
+  const keys=Array.isArray(parent)?parent.map((_,i)=>i):Object.keys(parent);
+  const rowIdx=keys.findIndex(k=>String(k)===String(lastKey));
+  /* Column index in DOM: col 0 = root, col 1 = selectedPath[0], ... col N = selectedPath[N-1] */
+  kbColIdx=selectedPath.length-1;
+  kbRowIdx=rowIdx>=0?rowIdx:0;
+  updateFocusedColumnClasses();
+  highlightKbItem(columnsEl.querySelectorAll('.col'));
+}
+
+/* Clear kb-focus highlight on mouse clicks */
+columnsEl.addEventListener('click',e=>{
+  if(kbFocusedEl){kbFocusedEl.classList.remove('kb-focus');kbFocusedEl=null;}
+  const item=e.target.closest('.col-item');
+  if(!item)return;
+  const colIdx=Number(item.dataset.col);
+  const rowIdx=Number(item.dataset.row);
+  if(Number.isNaN(colIdx)||Number.isNaN(rowIdx))return;
+  kbColIdx=colIdx;kbRowIdx=rowIdx;
+  if(item.closest('.col-preview')){
+    const path=getPathForPreviewColRow(item.closest('.col'),rowIdx);
+    if(!path)return;
+    selectedPath=path;
+    previewPath=null;
+    renderAll();
+    syncKbToSelectedPath();
+    setTimeout(()=>{columnsEl.scrollLeft=columnsEl.scrollWidth},10);
+    return;
+  }
+  const clickedPath=getPathForColRow(colIdx,rowIdx);
+  if(!clickedPath)return;
+  selectedPath=clickedPath;
+  previewPath=null;
+  renderAll();
+  setTimeout(()=>{
+    highlightKbItem(columnsEl.querySelectorAll('.col'));
+    columnsEl.scrollLeft=columnsEl.scrollWidth;
+  },20);
+});
+
+function getPathForPreviewColRow(colEl,rowIdx){
+  if(!colEl)return null;
+  let parentPath=[];
+  try{parentPath=JSON.parse(colEl.dataset.path||'[]');}catch(_e){parentPath=[];}
+  const parent=getAt(rootData,parentPath);
+  if(!isObject(parent))return null;
+  const keys=Array.isArray(parent)?parent.map((_,i)=>i):Object.keys(parent);
+  const k=keys[rowIdx];
+  if(k===undefined)return null;
+  return [...parentPath,k];
+}
+
+function renderColumns(){
+  snapshotColumnScrollPositions();
+  const levels=[{data:rootData,path:[],label:'root'}];
+  selectedPath.forEach((_,i)=>{
+    const path=selectedPath.slice(0,i+1);
+    const data=getAt(rootData,path);
+    if(isObject(data))levels.push({data,path,label:String(selectedPath[i])});
+  });
+
+  const frag=document.createDocumentFragment();
+  columnVirtualState.clear();
+  levels.forEach((level,colIdx)=>{
+    const col=buildColumn(level.data,level.path,colIdx,false);
+    if(col)frag.appendChild(col);
+  });
+  columnsEl.replaceChildren(frag);
+  updateFocusedColumnClasses();
+  columnsEl.querySelectorAll('.col').forEach(col=>restoreColumnScroll(col));
+  scheduleVirtualRefresh();
+  setTimeout(()=>{columnsEl.scrollLeft=columnsEl.scrollWidth},10);
+}
+
+function getFocusedColumnIndex(){
+  if(kbColIdx>=0)return kbColIdx;
+  if(selectedPath.length>0)return selectedPath.length-1;
+  return -1;
+}
+
+function updateFocusedColumnClasses(){
+  const focusedIdx=getFocusedColumnIndex();
+  columnsEl.querySelectorAll('.col').forEach(col=>{
+    if(col.classList.contains('col-preview'))return;
+    const colIdx=Number(col.dataset.col);
+    col.classList.toggle('col-focused',colIdx===focusedIdx);
+  });
+}
+
+function buildColumn(data,path,colIdx,isPreview){
+  const col=document.createElement('div');
+  col.className='col'+(isPreview?' col-preview':'');
+  col.dataset.col=String(colIdx);
+  col.dataset.path=JSON.stringify(path);
+  const header=document.createElement('div');
+  header.className='col-header';
+  const count=Array.isArray(data)?data.length:Object.keys(data).length;
+  header.textContent=path.length===0?'root':String(path[path.length-1])+' ('+(Array.isArray(data)?'array':'object')+' \u00b7 '+count+')';
+  col.appendChild(header);
+
+  const keys=Array.isArray(data)?data.map((_,i)=>i):Object.keys(data);
+  const selectedKeyForCol=selectedPath.length>colIdx?String(selectedPath[colIdx]):null;
+  const pathMatchesSelected=colIdx===0||(selectedPath.length>=colIdx&&selectedPath.slice(0,colIdx).every((s,j)=>String(s)===String(path[j])));
+  const virtual=!isPreview&&keys.length>100;
+  if(!virtual){
+    const limit=Math.min(keys.length,300);
+    const listFrag=document.createDocumentFragment();
+    for(let i=0;i<limit;i++)listFrag.appendChild(createColumnItem(data,path,keys,i,colIdx,pathMatchesSelected,selectedKeyForCol));
+    if(keys.length>300){
+      const more=document.createElement('div');
+      more.style.cssText='padding:6px 8px;font-size:10px;color:var(--color-text-tertiary)';
+      more.textContent='… '+(keys.length-300)+' more items';
+      listFrag.appendChild(more);
+    }
+    col.appendChild(listFrag);
+    return col;
+  }
+
+  const body=document.createElement('div');
+  body.className='col-body';
+  const spacer=document.createElement('div');
+  spacer.className='col-spacer';
+  const viewport=document.createElement('div');
+  viewport.className='col-viewport';
+  spacer.appendChild(viewport);
+  body.appendChild(spacer);
+  col.appendChild(body);
+
+  const state={
+    data,path,keys,colIdx,pathMatchesSelected,selectedKeyForCol,
+    rowHeight:26,overscan:0,viewport,spacer,body,col,lastStart:-1,lastEnd:-1
+  };
+  columnVirtualState.set(colIdx,state);
+  spacer.style.height=(keys.length*state.rowHeight)+'px';
+  body.addEventListener('scroll',()=>renderVirtualRows(colIdx),{passive:true});
+  return col;
+}
+
+function scheduleVirtualRefresh(){
+  if(virtualRefreshRaf)cancelAnimationFrame(virtualRefreshRaf);
+  virtualRefreshRaf=requestAnimationFrame(()=>{
+    virtualRefreshRaf=0;
+    columnVirtualState.forEach((_,colIdx)=>renderVirtualRows(colIdx));
+  });
+}
+
+function getColumnPathKey(col){
+  return col?.dataset?.path||'';
+}
+
+function rememberColumnScroll(col){
+  if(!col)return;
+  const body=col.querySelector('.col-body');
+  if(!body)return;
+  const key=getColumnPathKey(col);
+  if(!key)return;
+  columnScrollMemory.set(key,body.scrollTop);
+}
+
+function restoreColumnScroll(col){
+  if(!col)return;
+  const body=col.querySelector('.col-body');
+  if(!body)return;
+  const key=getColumnPathKey(col);
+  if(!key)return;
+  if(columnScrollMemory.has(key))body.scrollTop=columnScrollMemory.get(key)||0;
+}
+
+function snapshotColumnScrollPositions(){
+  columnsEl.querySelectorAll('.col').forEach(col=>rememberColumnScroll(col));
+}
+
+window.addEventListener('resize',()=>scheduleVirtualRefresh(),{passive:true});
+
+function renderVirtualRows(colIdx){
+  const state=columnVirtualState.get(colIdx);
+  if(!state)return;
+  const range=getVisibleRange(state);
+  const start=range.start;
+  const end=range.end;
+  if(start===state.lastStart&&end===state.lastEnd)return;
+  state.lastStart=start;state.lastEnd=end;
+  const frag=document.createDocumentFragment();
+  for(let i=start;i<end;i++)frag.appendChild(createColumnItem(state.data,state.path,state.keys,i,state.colIdx,state.pathMatchesSelected,state.selectedKeyForCol));
+  state.viewport.style.transform='translateY('+(start*state.rowHeight)+'px)';
+  state.viewport.replaceChildren(frag);
+}
+
+function getVisibleRange(state){
+  const scrollTop=state.body.scrollTop;
+  let viewportHeight=state.body.clientHeight;
+  if(!viewportHeight||viewportHeight<state.rowHeight){
+    const headerEl=state.col?.querySelector('.col-header');
+    viewportHeight=Math.max(state.rowHeight,(state.col?.clientHeight||0)-(headerEl?headerEl.offsetHeight:0));
+  }
+  const start=Math.max(0,Math.floor(scrollTop/state.rowHeight)-state.overscan);
+  const end=Math.min(state.keys.length,Math.max(start+1,Math.ceil((scrollTop+viewportHeight)/state.rowHeight)+state.overscan));
+  return {start,end};
+}
+
+function createColumnItem(data,path,keys,rowIdx,colIdx,pathMatchesSelected,selectedKeyForCol){
+  const k=keys[rowIdx];
+  const val=data[k];
+  const childPathStr=path.length?path.map(String).join('/')+'/'+k:String(k);
+  const item=document.createElement('div');
+  item.className='col-item';
+  item.dataset.col=String(colIdx);
+  item.dataset.row=String(rowIdx);
+  if(pathMatchesSelected&&selectedKeyForCol===String(k))item.classList.add('selected');
+  if(searchTerm&&searchMatchesSet.has(childPathStr))item.classList.add('match');
+
+  if(typeof k==='number'){
+    const idxEl=document.createElement('span');
+    idxEl.className='ci-idx';
+    idxEl.textContent=k;
+    item.appendChild(idxEl);
+  }else{
+    const keyEl=document.createElement('span');
+    keyEl.className='ci-key';
+    keyEl.textContent=k;
+    item.appendChild(keyEl);
+  }
+
+  const typeEl=document.createElement('span');
+  typeEl.className='ci-type';
+  if(!isObject(val)){
+    const short=String(val);
+    typeEl.textContent=short.length>16?short.slice(0,16)+'…':short;
+    if(val===null)typeEl.style.color='var(--color-text-tertiary)';
+    else if(typeof val==='string')typeEl.style.color='#0f8a5f';
+    else if(typeof val==='number')typeEl.style.color='#c47d0e';
+    else if(typeof val==='boolean')typeEl.style.color='#b83a4b';
+  }else{
+    const cnt=Array.isArray(val)?val.length:Object.keys(val).length;
+    typeEl.textContent=(Array.isArray(val)?'['+cnt+']':'{'+cnt+'}');
+  }
+  item.appendChild(typeEl);
+
+  if(isObject(val)){
+    const arrow=document.createElement('span');
+    arrow.className='ci-arrow';
+    arrow.textContent='▶';
+    item.appendChild(arrow);
+  }
+  return item;
+}
+
+function buildPreviewColumn(data,path){
+  return buildColumn(data,path,path.length,true);
+}
+
+function renderDetail(){
+  const activePath=previewPath||selectedPath;
+  if(!activePath.length){
+    detailEl.innerHTML='<div style="color:var(--color-text-tertiary);font-size:12px;margin-top:20px;text-align:center">Select a node to inspect</div>';
+    return;
+  }
+  const val=getAt(rootData,activePath);
+  const key=activePath[activePath.length-1];
+  const pathStr='/'+activePath.join('/');
+  const parentPath=activePath.slice(0,-1);
+  const parent=getAt(rootData,parentPath);
+  const parentIsArray=Array.isArray(parent);
+
+  let html='';
+
+  // Key (with rename for object properties)
+  html+='<div class="det-card"><div class="det-label">Key</div>';
+  if(parent&&!parentIsArray){
+    html+='<input class="edit-input" id="renameInput" value="'+escHtml(String(key))+'">';
+    html+='<div class="edit-row"><button class="ebtn ebtn-primary" id="renameBtn">Rename</button></div>';
+  } else {
+    html+='<div class="det-val val-key">'+escHtml(String(key))+'</div>';
+  }
+  html+='</div>';
+
+  // Type
+  html+='<div class="det-card"><div class="det-label">Type</div>';
+  html+='<div class="det-val">'+typeLabel(val)+'</div></div>';
+
+  // Value / Edit
+  if(!isObject(val)){
+    html+='<div class="det-card"><div class="det-label">Value</div>';
+    html+='<div style="margin-bottom:6px"><select class="type-select" id="editType">';
+    html+='<option value="string"'+(typeof val==='string'?' selected':'')+'>string</option>';
+    html+='<option value="number"'+(typeof val==='number'?' selected':'')+'>number</option>';
+    html+='<option value="boolean"'+(typeof val==='boolean'?' selected':'')+'>boolean</option>';
+    html+='<option value="null"'+(val===null?' selected':'')+'>null</option>';
+    html+='</select></div>';
+    if(typeof val==='boolean'){
+      html+='<select class="edit-input" id="editVal"><option value="true"'+(val?' selected':'')+'>true</option><option value="false"'+(!val?' selected':'')+'>false</option></select>';
+    } else if(val===null){
+      html+='<input class="edit-input" id="editVal" placeholder="Change type to edit" disabled>';
+    } else {
+      const escaped=typeof val==='string'?escHtml(val):escHtml(String(val));
+      html+='<textarea class="edit-input" id="editVal" rows="2">'+escaped+'</textarea>';
+    }
+    html+='<div class="edit-row"><button class="ebtn ebtn-primary" id="applyValBtn">Apply</button></div>';
+    html+='</div>';
+  } else {
+    const keys=Array.isArray(val)?val.map((_,i)=>i):Object.keys(val);
+    html+='<div class="det-card"><div class="det-label">Size</div>';
+    html+='<div class="det-val">'+keys.length+' '+(Array.isArray(val)?'items':'keys')+'</div></div>';
+
+    if(!Array.isArray(val)&&keys.length<=10){
+      html+='<div class="det-card"><div class="det-label">Keys</div>';
+      html+='<div class="det-val" style="display:flex;flex-wrap:wrap;gap:4px">';
+      keys.forEach(k=>{
+        html+='<span style="font-size:11px;background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:4px;padding:2px 6px;color:#7a5af8">'+escHtml(String(k))+'</span>';
+      });
+      html+='</div></div>';
+    }
+
+    // Raw JSON preview (rendered in CodeMirror 6)
+    html+='<div class="det-card"><div class="det-label">Raw JSON</div>';
+    html+='<div class="raw-json-preview" id="rawJsonContainer"></div></div>';
+
+    // Add child
+    html+='<div class="det-card"><div class="det-label">Add Child</div>';
+    if(!Array.isArray(val)){
+      html+='<input class="edit-input" id="newKeyInput" placeholder="Key name" style="margin-bottom:4px">';
+    }
+    html+='<div style="margin-bottom:4px"><select class="type-select" id="newType">';
+    html+='<option value="string">string</option><option value="number">number</option>';
+    html+='<option value="boolean">boolean</option><option value="null">null</option>';
+    html+='<option value="object">object</option><option value="array">array</option>';
+    html+='</select></div>';
+    html+='<input class="edit-input" id="newValInput" placeholder="Value">';
+    html+='<div class="edit-row"><button class="ebtn ebtn-primary" id="addChildBtn">Add</button></div>';
+    html+='</div>';
+  }
+
+  // Path
+  html+='<div class="det-card"><div class="det-label">Path</div>';
+  html+='<div class="path-chip" title="Click to copy" id="copyPath">'+escHtml(pathStr)+'</div></div>';
+
+  // Related values (nephews only: same key in sibling objects under same grandparent)
+  html+=renderRelatedValues(key, activePath);
+
+  // Delete
+  html+='<div class="det-card"><button class="ebtn ebtn-danger" id="deleteBtn" style="width:100%">Delete this node</button></div>';
+
+  detailEl.innerHTML=html;
+
+  /* Initialize CodeMirror 6 for raw JSON preview */
+  const rawContainer=document.getElementById('rawJsonContainer');
+  if(rawContainer&&window._cmReady){
+    try{
+      /* Guard against huge objects: count immediate keys first */
+      const topKeys=Array.isArray(val)?val.length:Object.keys(val).length;
+      if(topKeys>5000){
+        if(rawJsonEditorView){rawJsonEditorView.destroy();rawJsonEditorView=null;rawJsonEditorParent=null;}
+        rawContainer.textContent='Object too large to serialize ('+topKeys+' children). Navigate deeper to inspect.';
+      }else{
+        const raw=JSON.stringify(val,null,2);
+        if(!raw){rawContainer.textContent='[undefined]';}
+        else{
+          const maxLen=50000;
+          const doc=raw.length>maxLen?raw.slice(0,maxLen)+'\n\u2026 ('+(raw.length-maxLen)+' chars truncated)':raw;
+          if(rawJsonEditorView&&rawJsonEditorParent!==rawContainer){
+            rawJsonEditorView.destroy();
+            rawJsonEditorView=null;
+            rawJsonEditorParent=null;
+          }
+          if(!rawJsonEditorView){
+            rawJsonEditorView=window._createCMEditor(rawContainer,doc);
+            rawJsonEditorParent=rawContainer;
+          }else{
+            if(rawJsonEditorView.dom.parentNode!==rawContainer)rawContainer.appendChild(rawJsonEditorView.dom);
+            window._updateCMEditor(rawJsonEditorView,doc);
+            rawJsonEditorParent=rawContainer;
+          }
+        }
+      }
+    }catch(ex){rawContainer.textContent='[Could not serialize: '+ex.message+']';}
+  }else if(rawJsonEditorView){
+    rawJsonEditorView.destroy();
+    rawJsonEditorView=null;
+    rawJsonEditorParent=null;
+  }
+
+  // Wire related path-link clicks
+  detailEl.querySelectorAll('.rel-path-link').forEach(el=>{
+    el.addEventListener('click',()=>{
+      try{
+        const pa=JSON.parse(el.dataset.relpath);
+        const proper=[];
+        let cur=rootData;
+        for(const seg of pa){
+          if(Array.isArray(cur)){proper.push(Number(seg));cur=cur[Number(seg)];}
+          else{proper.push(String(seg));cur=cur[String(seg)];}
+        }
+        selectedPath=proper;
+        renderAll();
+        syncKbToSelectedPath();
+        setTimeout(()=>{columnsEl.scrollLeft=columnsEl.scrollWidth},20);
+      }catch(e){}
+    });
+  });
+
+  // Wire up event listeners
+  const copyEl=document.getElementById('copyPath');
+  copyEl.addEventListener('click',()=>{
+    navigator.clipboard.writeText(pathStr).then(()=>{
+      copyEl.textContent='Copied!';
+      setTimeout(()=>{copyEl.textContent=pathStr},1200);
+    });
+  });
+
+  // Delete
+  const detailActivePath=activePath.slice(); /* snapshot for edit actions */
+  document.getElementById('deleteBtn').addEventListener('click',()=>{
+    if(confirm('Delete "'+String(key)+'"?'))deleteNodeAt([...detailActivePath]);
+  });
+
+  // Rename
+  const renameBtn=document.getElementById('renameBtn');
+  if(renameBtn){
+    renameBtn.addEventListener('click',()=>{
+      const nk=document.getElementById('renameInput').value.trim();
+      if(nk)renameKeyAt([...detailActivePath],nk);
+    });
+    document.getElementById('renameInput').addEventListener('keydown',e=>{
+      if(e.key==='Enter'){e.preventDefault();renameBtn.click();}
+    });
+  }
+
+  // Apply value
+  const applyBtn=document.getElementById('applyValBtn');
+  if(applyBtn){
+    applyBtn.addEventListener('click',()=>{
+      const typeSelect=document.getElementById('editType');
+      const valInput=document.getElementById('editVal');
+      const type=typeSelect.value;
+      let nv;
+      if(type==='null'){nv=null;}
+      else if(type==='boolean'){nv=valInput.value==='true';}
+      else if(type==='number'){nv=Number(valInput.value);if(isNaN(nv)){alert('Invalid number');return;}}
+      else{nv=valInput.value;}
+      setValueAt([...detailActivePath],nv);
+      renderAll();
+    });
+    const editType=document.getElementById('editType');
+    editType.addEventListener('change',()=>{
+      const valInput=document.getElementById('editVal');
+      if(editType.value==='null'){valInput.disabled=true;valInput.value='';}
+      else if(editType.value==='boolean'){
+        const container=valInput.parentNode;
+        const sel=document.createElement('select');
+        sel.className='edit-input';sel.id='editVal';
+        sel.innerHTML='<option value="true">true</option><option value="false">false</option>';
+        container.replaceChild(sel,valInput);
+      } else {
+        if(valInput.disabled)valInput.disabled=false;
+        if(valInput.tagName==='SELECT'){
+          const container=valInput.parentNode;
+          const ta=document.createElement('textarea');
+          ta.className='edit-input';ta.id='editVal';ta.rows=2;
+          container.replaceChild(ta,valInput);
+        }
+      }
+    });
+  }
+
+  // Add child
+  const addBtn=document.getElementById('addChildBtn');
+  if(addBtn){
+    addBtn.addEventListener('click',()=>{
+      const typeSelect=document.getElementById('newType');
+      const valInput=document.getElementById('newValInput');
+      const type=typeSelect.value;
+      let nv;
+      if(type==='null')nv=null;
+      else if(type==='boolean')nv=valInput.value==='true';
+      else if(type==='number'){nv=Number(valInput.value);if(isNaN(nv)){alert('Invalid number');return;}}
+      else if(type==='object')nv={};
+      else if(type==='array')nv=[];
+      else nv=valInput.value||'';
+      const target=getAt(rootData,[...detailActivePath]);
+      if(Array.isArray(target)){
+        addChild([...detailActivePath],null,nv);
+      } else {
+        const keyInput=document.getElementById('newKeyInput');
+        const nk=keyInput.value.trim();
+        if(!nk){alert('Enter a key name');return;}
+        addChild([...detailActivePath],nk,nv);
+      }
+    });
+  }
+}
+
+function escHtml(s){
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+/* ═══════════════════════════════════════
+   Feature 1: Fuzzy search palette
+   ═══════════════════════════════════════ */
+
+const palOverlay=document.getElementById('palette-overlay');
+const palInput=document.getElementById('palette-input');
+const palResultsEl=document.getElementById('palette-results');
+
+function formatValue(raw){
+  if(raw===null)return'null';
+  if(raw===undefined)return'undefined';
+  if(typeof raw==='boolean')return String(raw);
+  if(typeof raw==='number')return raw.toLocaleString();
+  if(typeof raw==='string'){
+    if(/^https?:\/\//i.test(raw))return raw;
+    if(/^\d{4}-\d{2}-\d{2}(T|\s)/.test(raw)){const d=new Date(raw);if(!isNaN(d))return d.toLocaleString();}
+    return raw;
+  }
+  if(Array.isArray(raw))return'Array['+raw.length+']';
+  if(typeof raw==='object')return'Object{'+Object.keys(raw).length+'}';
+  return String(raw);
+}
+
+function openPalette(){
+  if(!rootData)return;
+  palOverlay.classList.add('open');
+  palInput.value='';
+  paletteQueryLower='';
+  paletteResults=[];paletteIdx=0;
+  palResultsEl.innerHTML='<div id="palette-empty">Start typing to search…</div>';
+  setTimeout(()=>palInput.focus(),30);
+}
+function closePalette(){
+  palOverlay.classList.remove('open');
+  palInput.blur();
+  paletteReqToken++;
+}
+
+palOverlay.addEventListener('mousedown',e=>{if(e.target===palOverlay)closePalette();});
+
+palInput.addEventListener('input',()=>{
+  clearTimeout(paletteDebounceTimer);
+  const q=palInput.value.trim();
+  if(!q){
+    paletteReqToken++;
+    paletteQueryLower='';
+    paletteResults=[];
+    palResultsEl.innerHTML='<div id="palette-empty">Start typing to search…</div>';
+    return;
+  }
+  paletteQueryLower=q.toLowerCase();
+  const reqToken=++paletteReqToken;
+  paletteDebounceTimer=setTimeout(async ()=>{
+    try{
+      const response=await workerRequest('palette-search',{query:q});
+      if(reqToken!==paletteReqToken)return;
+      paletteResults=response.results||[];
+      paletteIdx=0;
+      renderPaletteResults();
+    }catch(_e){
+      if(reqToken!==paletteReqToken)return;
+      paletteResults=[];
+      renderPaletteResults();
+    }
+  },40);
+});
+
+function valColorClass(type){
+  if(type==='string')return'val-str';
+  if(type==='number')return'val-num';
+  if(type==='boolean')return'val-bool';
+  if(type==='null')return'val-null';
+  return'';
+}
+
+function highlightKey(key){
+  const query=paletteQueryLower;
+  if(!query)return escHtml(key);
+  const lower=String(key).toLowerCase();
+  const idx=lower.indexOf(query);
+  if(idx===-1)return escHtml(key);
+  return escHtml(key.slice(0,idx))+'<mark>'+escHtml(key.slice(idx,idx+query.length))+'</mark>'+escHtml(key.slice(idx+query.length));
+}
+
+function renderPaletteResults(){
+  if(!paletteResults.length){palResultsEl.innerHTML='<div id="palette-empty">No results</div>';return;}
+  let html='';
+  paletteResults.forEach((r,i)=>{
+    const cls=i===paletteIdx?'pal-item pal-active':'pal-item';
+    html+='<div class="'+cls+'" data-idx="'+i+'">';
+    html+='<div class="pal-key">'+highlightKey(r.key)+'</div>';
+    html+='<div class="pal-path">'+escHtml(r.path)+'</div>';
+    html+='<div class="pal-value '+valColorClass(r.rawType)+'">'+escHtml(String(r.formattedValue).slice(0,80))+'</div>';
+    html+='</div>';
+  });
+  palResultsEl.innerHTML=html;
+  palResultsEl.querySelectorAll('.pal-item').forEach(el=>{
+    el.addEventListener('click',()=>{
+      const idx=parseInt(el.dataset.idx);
+      if(paletteResults[idx])selectPaletteResult(paletteResults[idx]);
+    });
+  });
+  const active=palResultsEl.querySelector('.pal-active');
+  if(active)active.scrollIntoView({block:'nearest'});
+}
+
+function selectPaletteResult(r){
+  closePalette();
+  /* pathArray contains mixed string/number keys — normalise to match getAt */
+  const pa=r.pathArray.map(p=>{
+    const asNum=Number(p);
+    const target=getAt(rootData,r.pathArray.slice(0,r.pathArray.indexOf(p)));
+    return Array.isArray(target)?asNum:String(p);
+  });
+  /* Rebuild with proper key types by walking */
+  const proper=[];
+  let cur=rootData;
+  for(const seg of r.pathArray){
+    if(Array.isArray(cur)){proper.push(Number(seg));cur=cur[Number(seg)];}
+    else{proper.push(String(seg));cur=cur[String(seg)];}
+  }
+  selectedPath=proper;
+  renderAll();
+  syncKbToSelectedPath();
+  setTimeout(()=>{columnsEl.scrollLeft=columnsEl.scrollWidth},20);
+}
+
+palInput.addEventListener('keydown',e=>{
+  if(e.key==='ArrowDown'){e.preventDefault();if(paletteIdx<paletteResults.length-1){paletteIdx++;updatePaletteActive();}}
+  else if(e.key==='ArrowUp'){e.preventDefault();if(paletteIdx>0){paletteIdx--;updatePaletteActive();}}
+  else if(e.key==='Enter'){e.preventDefault();if(paletteResults[paletteIdx])selectPaletteResult(paletteResults[paletteIdx]);}
+  else if(e.key==='Escape'){e.preventDefault();closePalette();}
+});
+
+/* Fast active-class toggle for arrow key navigation in palette */
+function updatePaletteActive(){
+  const prev=palResultsEl.querySelector('.pal-active');
+  if(prev)prev.classList.remove('pal-active');
+  const items=palResultsEl.querySelectorAll('.pal-item');
+  if(items[paletteIdx]){
+    items[paletteIdx].classList.add('pal-active');
+    items[paletteIdx].scrollIntoView({block:'nearest'});
+  }
+}
+
+document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key==='k'){e.preventDefault();if(palOverlay.classList.contains('open'))closePalette();else openPalette();}
+});
+
+/* ═══════════════════════════════════════
+   Feature 2: Related values panel
+   ═══════════════════════════════════════ */
+
+/* Pre-built index: key name → list of occurrences */
+function buildRelatedIndex(){
+  relatedIndex=new Map();
+  function walk(val,path,pathStr){
+    if(val!==null&&typeof val==='object'){
+      const keys=Array.isArray(val)?val.map((_,i)=>i):Object.keys(val);
+      for(let i=0;i<keys.length;i++){
+        const k=keys[i];
+        const cp=pathStr.length?pathStr+'.'+k:String(k);
+        const cpArr=[...path,k];
+        const sKey=String(k);
+        if(!relatedIndex.has(sKey))relatedIndex.set(sKey,[]);
+        relatedIndex.get(sKey).push({path:cp,value:val[k],pathArray:cpArr});
+        walk(val[k],cpArr,cp);
+      }
+    }
+  }
+  walk(rootData,[],'');
+}
+
+function findRelatedValues(keyName){
+  if(!relatedIndex)return[];
+  return relatedIndex.get(String(keyName))||[];
+}
+
+function renderRelatedValues(keyName, activePath){
+  if(activePath.length<2)return''; /* need at least grandparent → parent → key */
+  const grandparentPath=activePath.slice(0,-2);
+  const parentKey=activePath[activePath.length-2];
+  const grandparent=getAt(rootData,grandparentPath);
+  if(!isObject(grandparent))return'';
+
+  /* Collect nephew values: for each sibling of parent, look for the same key */
+  const siblings=Array.isArray(grandparent)?grandparent.map((_,i)=>i):Object.keys(grandparent);
+  const related=[];
+  for(const sibKey of siblings){
+    const sib=grandparent[sibKey];
+    if(!isObject(sib))continue;
+    if(Array.isArray(sib)?!sib.hasOwnProperty(keyName):!(keyName in sib))continue;
+    const val=sib[keyName];
+    const pathArr=[...grandparentPath,sibKey,keyName];
+    const pathStr=pathArr.join('.');
+    related.push({value:val,pathArray:pathArr,path:pathStr});
+  }
+  if(related.length<=1)return''; /* only the node itself */
+
+  /* Group by serialised value */
+  const groups=new Map();
+  related.forEach(r=>{
+    const t=r.value===null?'null':(r.value===undefined?'undefined':typeof r.value);
+    const display=String(formatValue(r.value)).slice(0,80);
+    const sKey=t+'::'+display;
+    if(!groups.has(sKey))groups.set(sKey,{display,type:t,colorCls:valColorClass(t),entries:[]});
+    groups.get(sKey).entries.push(r);
+  });
+
+  /* Determine most common type for mismatch badges */
+  const typeCounts={};
+  related.forEach(r=>{
+    const t=r.value===null?'null':(r.value===undefined?'undefined':typeof r.value);
+    typeCounts[t]=(typeCounts[t]||0)+1;
+  });
+  let mostCommonType=null;let maxCount=0;
+  for(const [t,c] of Object.entries(typeCounts)){if(c>maxCount){maxCount=c;mostCommonType=t;}}
+
+  const uniqueCount=groups.size;
+  let html='<div class="det-card"><div class="det-label">Related values <span style="opacity:.6">('+related.length+' total, '+uniqueCount+' unique)</span></div>';
+  html+='<div class="related-scroll">';
+  for(const [,g] of groups){
+    const isNull=g.type==='null'||g.type==='undefined';
+    const isMismatch=!isNull&&g.type!==mostCommonType;
+    let badges='';
+    if(isNull)badges+='<span class="rbadge rbadge-null">'+g.type+'</span>';
+    if(isMismatch)badges+='<span class="rbadge rbadge-mismatch">type</span>';
+    html+='<details class="rel-group">';
+    html+='<summary>';
+    html+='<span class="rel-group-val '+g.colorCls+'">'+escHtml(g.display)+badges+'</span>';
+    html+='<span class="rel-group-count">&times;'+g.entries.length+'</span>';
+    html+='</summary>';
+    html+='<div class="rel-group-paths">';
+    g.entries.forEach(r=>{
+      html+='<div class="rel-path-link" data-relpath="'+escHtml(JSON.stringify(r.pathArray))+'">'+escHtml(r.path)+'</div>';
+    });
+    html+='</div></details>';
+  }
+  html+='</div></div>';
+  return html;
+}
+</script>
+</body>
+</html>
